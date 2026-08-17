@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block title %}TV Ballot System{% endblock %}
+{% block content %}
+<section class="hero">
+  <div>
+    <span class="eyebrow">14 participants · 8 TVs · 2 rounds</span>
+    <h1>Fair, sequential TV balloting online.</h1>
+    <p>Round 1 assigns the picking order from 1 to 14. Round 2 then lets participants draw in that exact order from 8 TV slips and 6 “Sorry, no TV” slips.</p>
+    <div class="actions"><a class="btn primary" href="{{ url_for('public_status') }}">View ballot status</a><a class="btn" href="{{ url_for('admin_login') }}">Admin login</a></div>
+  </div>
+  <div class="summary-card">
+    <div><strong>{{ count }}</strong><span>participants loaded</span></div>
+    <div><strong>{{ state.current_round }}</strong><span>current round</span></div>
+  </div>
+</section>
+{% endblock %}

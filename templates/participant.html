@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block title %}{{ participant.name }} · TV Ballot{% endblock %}
+{% block head %}{% if state.current_round in [0,2] and participant.result_type is none %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block content %}
+<div class="participant-head">
+  <span class="eyebrow">Private ballot page</span>
+  <h1>{{ participant.name }}</h1>
+  <p>Access code: <strong>{{ participant.access_code }}</strong></p>
+</div>
+
+{% if state.current_round == 0 %}
+<section class="card center"><h2>Ballot has not started yet</h2><p>The administrator will open Round 1 shortly. This page refreshes automatically.</p></section>
+
+{% elif state.current_round == 1 %}
+  {% if participant.order_number %}
+  <section class="result-card"><span>Your Round 1 number</span><strong>{{ participant.order_number }}</strong><p>You will pick in this position during Round 2.</p></section>
+  <section class="card center"><h2>Round 1 complete</h2><p>Wait for the administrator to open Round 2.</p></section>
+  {% else %}
+  <section class="card"><h2>Round 1: Pick one hidden card</h2><p>Your selected card will reveal a unique number from 1 to 14. That number becomes your Round 2 picking position.</p></section>
+  <div class="ballot-grid">
+    {% for c in cards %}
+      {% if c.claimed_by %}<div class="ballot-card taken"><span>Taken</span></div>
+      {% else %}<form method="post" action="{{ url_for('draw_round1', code=participant.access_code, position=c.position) }}"><button class="ballot-card" type="submit" onclick="return confirm('Pick card {{ c.position }}? This cannot be changed.');"><span>Card {{ c.position }}</span><small>Tap to reveal</small></button></form>{% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
+
+{% elif state.current_round == 2 %}
+  {% if participant.result_type == 'TV' %}
+    <section class="final-result win-card"><span>SUCCESSFUL</span><h2>You got a TV</h2><strong>Serial: {{ participant.tv_serial }}</strong><p>Your Round 1 position was #{{ participant.order_number }}.</p></section>
+  {% elif participant.result_type == 'NO_TV' %}
+    <section class="final-result lose-card"><span>UNSUCCESSFUL</span><h2>Sorry, no TV for you</h2><p>Your Round 1 position was #{{ participant.order_number }}.</p></section>
+  {% elif current and current.id == participant.id %}
+    <section class="card"><h2>Round 2: It is your turn (#{{ participant.order_number }})</h2><p>Pick one remaining hidden card. There are 8 TV cards and 6 “Sorry, no TV” cards in the original pool.</p></section>
+    <div class="ballot-grid">
+      {% for c in cards %}
+        {% if c.claimed_by %}<div class="ballot-card taken"><span>Taken</span></div>
+        {% else %}<form method="post" action="{{ url_for('draw_round2', code=participant.access_code, position=c.position) }}"><button class="ballot-card round2" type="submit" onclick="return confirm('Pick card {{ c.position }}? This cannot be changed.');"><span>Card {{ c.position }}</span><small>Tap to reveal</small></button></form>{% endif %}
+      {% endfor %}
+    </div>
+  {% else %}
+    <section class="result-card compact"><span>Your Round 1 position</span><strong>#{{ participant.order_number }}</strong></section>
+    <section class="card center"><h2>Please wait for your turn</h2>{% if current %}<p>Currently drawing: <strong>#{{ current.order_number }} {{ current.name }}</strong>.</p>{% endif %}<p>This page refreshes automatically every 5 seconds.</p></section>
+  {% endif %}
+
+{% elif state.current_round == 3 %}
+  {% if participant.result_type == 'TV' %}
+    <section class="final-result win-card"><span>SUCCESSFUL</span><h2>You got a TV</h2><strong>Serial: {{ participant.tv_serial }}</strong><p>Your Round 1 position was #{{ participant.order_number }}.</p></section>
+  {% else %}
+    <section class="final-result lose-card"><span>UNSUCCESSFUL</span><h2>Sorry, no TV for you</h2><p>Your Round 1 position was #{{ participant.order_number }}.</p></section>
+  {% endif %}
+{% endif %}
+{% endblock %}

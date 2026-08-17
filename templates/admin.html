@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+{% block title %}Admin Dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Administrator</span><h1>Ballot control room</h1></div>
+  <a class="btn" href="{{ url_for('audit') }}">Audit log</a>
+</div>
+
+{% if participants|length == 0 %}
+<section class="card">
+  <h2>Create the 14-person ballot</h2>
+  <p>Enter exactly 14 names, one per line. The system will create a private six-character access code and link for each person.</p>
+  <form method="post" action="{{ url_for('admin_setup') }}">
+    <textarea name="names" rows="16" placeholder="Person 1&#10;Person 2&#10;...&#10;Person 14" required></textarea>
+    <button class="btn primary" type="submit">Create ballot</button>
+  </form>
+</section>
+{% else %}
+<section class="stats">
+  <div class="stat"><span>Round</span><strong>{{ state.current_round }}</strong></div>
+  <div class="stat"><span>Round 1 complete</span><strong>{{ participants|selectattr('order_number')|list|length }}/14</strong></div>
+  <div class="stat"><span>Round 2 complete</span><strong>{{ participants|selectattr('result_type')|list|length }}/14</strong></div>
+  <div class="stat"><span>TVs</span><strong>8</strong></div>
+</section>
+
+<section class="card controls">
+  <h2>Controls</h2>
+  <div class="actions">
+    {% if state.current_round == 0 %}
+    <form method="post" action="{{ url_for('start_round1') }}"><button class="btn primary" type="submit">Start Round 1</button></form>
+    {% elif state.current_round == 1 and r1_done %}
+    <form method="post" action="{{ url_for('start_round2') }}"><button class="btn primary" type="submit">Start Round 2</button></form>
+    {% elif state.current_round == 1 %}
+    <span class="pill">Waiting for all Round 1 draws</span>
+    {% elif state.current_round == 2 %}
+    <span class="pill">Current turn: #{{ current.order_number if current else '-' }} {{ current.name if current else '' }}</span>
+    {% elif state.current_round == 3 %}
+    <span class="pill success">Ballot complete</span>
+    {% endif %}
+  </div>
+</section>
+
+<section class="card">
+  <div class="section-head"><div><h2>Participants</h2><p>Share each private link only with that participant.</p></div></div>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Name</th><th>Private link</th><th>Round 1</th><th>Round 2</th></tr></thead>
+    <tbody>
+    {% for p in participants %}
+      <tr>
+        <td><strong>{{ p.name }}</strong><div class="muted">Code: {{ p.access_code }}</div></td>
+        <td><a href="{{ url_for('participant_page', code=p.access_code, _external=True) }}" target="_blank">Open link</a></td>
+        <td>{% if p.order_number %}<span class="number-badge">#{{ p.order_number }}</span>{% else %}<span class="muted">Pending</span>{% endif %}</td>
+        <td>{% if p.result_type == 'TV' %}<span class="win">TV · {{ p.tv_serial }}</span>{% elif p.result_type == 'NO_TV' %}<span class="lose">Sorry, no TV</span>{% else %}<span class="muted">Pending</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="card danger-zone">
+  <h2>Reset</h2><p>This permanently clears participants and all results.</p>
+  <form method="post" action="{{ url_for('reset_ballot') }}" onsubmit="return confirm('Reset the entire ballot?');"><button class="btn danger" type="submit">Reset ballot</button></form>
+</section>
+{% endif %}
+{% endblock %}

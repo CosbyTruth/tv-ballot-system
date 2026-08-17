@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}Ballot Status{% endblock %}
+{% block head %}{% if state.current_round in [1,2] %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head"><div><span class="eyebrow">Public display</span><h1>Ballot status</h1></div><span class="pill">Round {{ state.current_round }}</span></div>
+{% if state.current_round == 0 %}<section class="card center"><h2>Waiting to start</h2></section>{% endif %}
+{% if state.current_round == 2 and current %}<section class="current-turn"><span>Now drawing</span><strong>#{{ current.order_number }} · {{ current.name }}</strong></section>{% endif %}
+<section class="card">
+<div class="table-wrap"><table><thead><tr><th>Participant</th><th>Picking order</th><th>Round 2 status</th></tr></thead><tbody>
+{% for p in participants %}<tr><td>{{ p.name }}</td><td>{% if p.order_number %}#{{ p.order_number }}{% else %}<span class="muted">Not drawn</span>{% endif %}</td><td>{% if p.result_type %}<span class="muted">Completed</span>{% else %}<span class="muted">Pending</span>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+</section>
+{% endblock %}
