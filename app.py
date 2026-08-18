@@ -22,9 +22,27 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db = SQLAlchemy(app)
 
 ADMIN_PASSWORD = os.getenv('ADMIN_PASSWORD', 'ChangeMe123!')
-TV_SERIALS = ['263E', '405M', '402L', '067B', '538F', '221K', '324M', '4007']
-TOTAL_PARTICIPANTS = 14
-NO_TV_COUNT = 6
+
+# Available TVs
+TV_SERIALS = [
+    '263E',
+    '405M',
+    '402L',
+    '067B',
+    '538F',
+    '221K',
+    '324M',
+    '4007'
+]
+
+# Total number of people taking part in the ballot
+TOTAL_PARTICIPANTS = int(os.getenv('TOTAL_PARTICIPANTS', '14'))
+
+# Number of TVs is automatically calculated from TV_SERIALS
+TOTAL_TVS = len(TV_SERIALS)
+
+# Automatically calculate how many people will not get a TV
+NO_TV_COUNT = max(TOTAL_PARTICIPANTS - TOTAL_TVS, 0)
 
 
 class EventState(db.Model):
@@ -175,7 +193,12 @@ def admin_setup():
         db.session.add(Participant(name=name, access_code=generate_code()))
     prepare_round_cards(1)
     prepare_round_cards(2)
-    db.session.add(AuditLog(action='SETUP', detail=f'Created ballot for {TOTAL_PARTICIPANTS} participants, 8 TVs, 6 no-TV slips.'))
+    db.session.add(
+    AuditLog(
+        action='SETUP',
+        detail=f'Created ballot for {TOTAL_PARTICIPANTS} participants, {TOTAL_TVS} TVs, {NO_TV_COUNT} no-TV slips.'
+    )
+)
     db.session.commit()
     flash('Ballot created. Share each participant’s private link, then start Round 1.', 'success')
     return redirect(url_for('admin_dashboard'))
@@ -186,7 +209,7 @@ def admin_setup():
 def start_round1():
     s = state()
     if Participant.query.count() != TOTAL_PARTICIPANTS:
-        flash('Create the 14-person ballot first.', 'error')
+        flash(f'Create the {TOTAL_PARTICIPANTS}-person ballot first.', 'error')
         return redirect(url_for('admin_dashboard'))
     if s.current_round != 0:
         flash('Round 1 can only be started from setup mode.', 'error')
@@ -203,7 +226,10 @@ def start_round1():
 def start_round2():
     s = state()
     if s.current_round != 1 or not all_round1_done():
-        flash('Round 2 can start only after all 14 participants complete Round 1.', 'error')
+        flash(
+    f'Round 2 can start only after all {TOTAL_PARTICIPANTS} participants complete Round 1.',
+    'error'
+)
         return redirect(url_for('admin_dashboard'))
     s.current_round = 2
     db.session.add(AuditLog(action='ROUND2_START', detail='Round 2 opened in Round-1 number order.'))
