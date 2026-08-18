@@ -22,27 +22,7 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db = SQLAlchemy(app)
 
 ADMIN_PASSWORD = os.getenv('ADMIN_PASSWORD', 'ChangeMe123!')
-
-# Available TVs
-TV_SERIALS = [
-    '263E',
-    '405M',
-    '402L',
-    '067B',
-    '538F',
-    '221K',
-    '324M',
-    '4007'
-]
-
-# Total number of people taking part in the ballot
-TOTAL_PARTICIPANTS = int(os.getenv('TOTAL_PARTICIPANTS', '14'))
-
-# Number of TVs is automatically calculated from TV_SERIALS
-TOTAL_TVS = len(TV_SERIALS)
-
-# Automatically calculate how many people will not get a TV
-NO_TV_COUNT = max(TOTAL_PARTICIPANTS - TOTAL_TVS, 0)
+TV_SERIALS = ['263E', '405M', '402L', '067B', '538F', '221K', '324M', '4007']
 
 
 class EventState(db.Model):
@@ -106,26 +86,40 @@ def generate_code():
             return code
 
 
-def prepare_round_cards(round_no):
+def prepare_round_cards(round_no, participant_count):
+    """Create exactly one hidden card per participant for the requested round."""
     BallotCard.query.filter_by(round_no=round_no).delete()
+
+    if participant_count < 1:
+        return
+
+    rng = random.SystemRandom()
+
     if round_no == 1:
-        payloads = [str(i) for i in range(1, TOTAL_PARTICIPANTS + 1)]
+        payloads = [str(i) for i in range(1, participant_count + 1)]
     elif round_no == 2:
-        payloads = [json.dumps({'type': 'TV', 'serial': s}) for s in TV_SERIALS]
-        payloads += [json.dumps({'type': 'NO_TV'}) for _ in range(NO_TV_COUNT)]
+        tv_count = min(len(TV_SERIALS), participant_count)
+        selected_tv_serials = rng.sample(TV_SERIALS, tv_count)
+        no_tv_count = participant_count - tv_count
+
+        payloads = [json.dumps({'type': 'TV', 'serial': serial}) for serial in selected_tv_serials]
+        payloads += [json.dumps({'type': 'NO_TV'}) for _ in range(no_tv_count)]
     else:
         return
-    random.SystemRandom().shuffle(payloads)
+
+    rng.shuffle(payloads)
     for pos, payload in enumerate(payloads, start=1):
         db.session.add(BallotCard(round_no=round_no, position=pos, payload=payload))
 
 
 def all_round1_done():
-    return Participant.query.count() == TOTAL_PARTICIPANTS and Participant.query.filter(Participant.order_number.is_(None)).count() == 0
+    participant_count = Participant.query.count()
+    return participant_count > 0 and Participant.query.filter(Participant.order_number.is_(None)).count() == 0
 
 
 def all_round2_done():
-    return Participant.query.count() == TOTAL_PARTICIPANTS and Participant.query.filter(Participant.result_type.is_(None)).count() == 0
+    participant_count = Participant.query.count()
+    return participant_count > 0 and Participant.query.filter(Participant.result_type.is_(None)).count() == 0
 
 
 def current_round2_participant():
@@ -135,7 +129,15 @@ def current_round2_participant():
 @app.route('/')
 def home():
     s = state()
-    return render_template('home.html', state=s, count=Participant.query.count())
+    participant_count = Participant.query.count()
+    return render_template(
+        'home.html',
+        state=s,
+        count=participant_count,
+        tv_count=min(len(TV_SERIALS), participant_count),
+        no_tv_count=max(0, participant_count - len(TV_SERIALS)),
+        tv_available=len(TV_SERIALS),
+    )
 
 
 @app.route('/admin/login', methods=['GET', 'POST'])
@@ -160,9 +162,13 @@ def admin_dashboard():
     s = state()
     participants = Participant.query.order_by(Participant.order_number.is_(None), Participant.order_number.asc(), Participant.id.asc()).all()
     current = current_round2_participant() if s.current_round == 2 else None
+    participant_count = len(participants)
     return render_template(
         'admin.html', state=s, participants=participants, current=current,
-        total=TOTAL_PARTICIPANTS, tv_serials=TV_SERIALS,
+        total=participant_count,
+        tv_count=min(len(TV_SERIALS), participant_count),
+        no_tv_count=max(0, participant_count - len(TV_SERIALS)),
+        tv_available=len(TV_SERIALS),
         r1_done=all_round1_done(), r2_done=all_round2_done()
     )
 
@@ -177,8 +183,8 @@ def admin_setup():
 
     raw = request.form.get('names', '')
     names = [line.strip() for line in raw.splitlines() if line.strip()]
-    if len(names) != TOTAL_PARTICIPANTS:
-        flash(f'Enter exactly {TOTAL_PARTICIPANTS} participant names, one per line.', 'error')
+    if len(names) < 1:
+        flash('Enter at least one participant name.', 'error')
         return redirect(url_for('admin_dashboard'))
     if len(set(n.lower() for n in names)) != len(names):
         flash('Participant names must be unique.', 'error')
@@ -191,14 +197,17 @@ def admin_setup():
 
     for name in names:
         db.session.add(Participant(name=name, access_code=generate_code()))
-    prepare_round_cards(1)
-    prepare_round_cards(2)
-    db.session.add(
-    AuditLog(
+
+    participant_count = len(names)
+    tv_count = min(len(TV_SERIALS), participant_count)
+    no_tv_count = participant_count - tv_count
+
+    prepare_round_cards(1, participant_count)
+    prepare_round_cards(2, participant_count)
+    db.session.add(AuditLog(
         action='SETUP',
-        detail=f'Created ballot for {TOTAL_PARTICIPANTS} participants, {TOTAL_TVS} TVs, {NO_TV_COUNT} no-TV slips.'
-    )
-)
+        detail=f'Created ballot for {participant_count} participants, {tv_count} TV slips, {no_tv_count} no-TV slips.'
+    ))
     db.session.commit()
     flash('Ballot created. Share each participant’s private link, then start Round 1.', 'success')
     return redirect(url_for('admin_dashboard'))
@@ -208,8 +217,8 @@ def admin_setup():
 @admin_required
 def start_round1():
     s = state()
-    if Participant.query.count() != TOTAL_PARTICIPANTS:
-        flash(f'Create the {TOTAL_PARTICIPANTS}-person ballot first.', 'error')
+    if Participant.query.count() == 0:
+        flash('Create the participant ballot first.', 'error')
         return redirect(url_for('admin_dashboard'))
     if s.current_round != 0:
         flash('Round 1 can only be started from setup mode.', 'error')
@@ -226,10 +235,7 @@ def start_round1():
 def start_round2():
     s = state()
     if s.current_round != 1 or not all_round1_done():
-        flash(
-    f'Round 2 can start only after all {TOTAL_PARTICIPANTS} participants complete Round 1.',
-    'error'
-)
+        flash('Round 2 can start only after all participants complete Round 1.', 'error')
         return redirect(url_for('admin_dashboard'))
     s.current_round = 2
     db.session.add(AuditLog(action='ROUND2_START', detail='Round 2 opened in Round-1 number order.'))
@@ -274,12 +280,23 @@ def participant_page(code):
     elif s.current_round == 2:
         current = current_round2_participant()
 
-    return render_template('participant.html', participant=p, state=s, cards=cards, current=current)
+    participant_count = Participant.query.count()
+    return render_template(
+        'participant.html',
+        participant=p,
+        state=s,
+        cards=cards,
+        current=current,
+        participant_count=participant_count,
+        tv_count=min(len(TV_SERIALS), participant_count),
+        no_tv_count=max(0, participant_count - len(TV_SERIALS)),
+    )
 
 
 @app.route('/p/<code>/draw/1/<int:position>', methods=['POST'])
 def draw_round1(code, position):
-    if not 1 <= position <= TOTAL_PARTICIPANTS:
+    card_count = BallotCard.query.filter_by(round_no=1).count()
+    if not 1 <= position <= card_count:
         abort(400)
     s = state()
     if s.current_round != 1:
@@ -315,7 +332,8 @@ def draw_round1(code, position):
 
 @app.route('/p/<code>/draw/2/<int:position>', methods=['POST'])
 def draw_round2(code, position):
-    if not 1 <= position <= TOTAL_PARTICIPANTS:
+    card_count = BallotCard.query.filter_by(round_no=2).count()
+    if not 1 <= position <= card_count:
         abort(400)
     s = state()
     if s.current_round != 2:

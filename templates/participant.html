@@ -16,7 +16,7 @@
   <section class="result-card"><span>Your Round 1 number</span><strong>{{ participant.order_number }}</strong><p>You will pick in this position during Round 2.</p></section>
   <section class="card center"><h2>Round 1 complete</h2><p>Wait for the administrator to open Round 2.</p></section>
   {% else %}
-  <section class="card"><h2>Round 1: Pick one hidden card</h2><p>Your selected card will reveal a unique number from 1 to 14. That number becomes your Round 2 picking position.</p></section>
+  <section class="card"><h2>Round 1: Pick one hidden card</h2><p>Your selected card will reveal a unique number from 1 to {{ participant_count }}. That number becomes your Round 2 picking position.</p></section>
   <div class="ballot-grid">
     {% for c in cards %}
       {% if c.claimed_by %}<div class="ballot-card taken"><span>Taken</span></div>
@@ -31,7 +31,7 @@
   {% elif participant.result_type == 'NO_TV' %}
     <section class="final-result lose-card"><span>UNSUCCESSFUL</span><h2>Sorry, no TV for you</h2><p>Your Round 1 position was #{{ participant.order_number }}.</p></section>
   {% elif current and current.id == participant.id %}
-    <section class="card"><h2>Round 2: It is your turn (#{{ participant.order_number }})</h2><p>Pick one remaining hidden card. There are 8 TV cards and 6 “Sorry, no TV” cards in the original pool.</p></section>
+    <section class="card"><h2>Round 2: It is your turn (#{{ participant.order_number }})</h2><p>Pick one remaining hidden card. The original pool contains {{ tv_count }} TV card{% if tv_count != 1 %}s{% endif %}{% if no_tv_count > 0 %} and {{ no_tv_count }} “Sorry, no TV” card{% if no_tv_count != 1 %}s{% endif %}{% endif %}.</p></section>
     <div class="ballot-grid">
       {% for c in cards %}
         {% if c.claimed_by %}<div class="ballot-card taken"><span>Taken</span></div>
